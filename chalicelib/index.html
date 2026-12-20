@@ -228,6 +228,47 @@
       font-size: 11px;
     }
 
+    .shelters-card {
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+    }
+    .shelters-title {
+      font-size: 12px;
+      font-weight: 780;
+      color: var(--navy-900);
+      white-space: nowrap;
+    }
+    .shelters-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      min-width: 0;
+      flex: 1;
+    }
+    .shelter-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--line);
+      background: var(--ice-50);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: var(--ink);
+    }
+    .shelter-ratio {
+      font-weight: 800;
+      color: var(--blue-700);
+      background: var(--ice-100);
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 10px;
+    }
+
     .dashboard-grid {
       display: grid;
       grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr);
@@ -510,6 +551,13 @@
         </article>
       </section>
       <div class="count-warning" id="countWarning" role="alert">Warning: Available, Reserved and Delivered do not add up to Total Bundles.</div>
+
+      <section class="card shelters-card" aria-label="Shelters">
+        <div class="shelters-title">Shelters</div>
+        <div class="shelters-list" id="shelterRollup">
+          <span class="empty-state" style="padding:0;">Loading shelters...</span>
+        </div>
+      </section>
 
       <section class="dashboard-grid">
         <article class="card volunteer-panel">
@@ -915,6 +963,7 @@
       const countsSum = board.counts.available + board.counts.reserved + board.counts.delivered;
       document.getElementById('countWarning').style.display = countsSum === board.counts.total ? 'none' : 'block';
       renderInventory();
+      renderShelters();
       renderVolunteers();
     }
 
@@ -952,6 +1001,50 @@
         }
         tr.append(bundleCell, shelterCell, stateCell, volunteerCell);
         tbody.appendChild(tr);
+      }
+    }
+
+    function renderShelters() {
+      const root = document.getElementById('shelterRollup');
+      root.replaceChildren();
+      const grouped = new Map();
+      for (const bundle of board.bundles) {
+        const shelterId = bundle.shelter.shelter_id;
+        if (!grouped.has(shelterId)) {
+          grouped.set(shelterId, {
+            shelter_id: shelterId,
+            name: bundle.shelter.name,
+            delivered: 0,
+            total: 0
+          });
+        }
+        const entry = grouped.get(shelterId);
+        entry.total += 1;
+        if (bundle.state === 'delivered') entry.delivered += 1;
+      }
+
+      if (!grouped.size) {
+        const empty = document.createElement('span');
+        empty.className = 'empty-state';
+        empty.style.padding = '0';
+        empty.textContent = 'No shelters yet';
+        root.appendChild(empty);
+        return;
+      }
+
+      for (const entry of grouped.values()) {
+        const item = document.createElement('div');
+        item.className = 'shelter-item';
+
+        const ratio = document.createElement('span');
+        ratio.className = 'shelter-ratio';
+        ratio.textContent = `${entry.delivered}/${entry.total}`;
+
+        const label = document.createElement('span');
+        label.textContent = `${entry.name}: ${entry.delivered} of ${entry.total} delivered`;
+
+        item.append(ratio, label);
+        root.appendChild(item);
       }
     }
 
