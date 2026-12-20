@@ -66,6 +66,8 @@ There is no stored stock counter. Every write—including a `409 Conflict`—is 
 
 ## Demo steps
 
+For an 80-second video narration and shot list, see [DEMO_SCRIPT.md](DEMO_SCRIPT.md). The recorded local demo shows the real Chalice API and is not a claim of cloud deployment.
+
 1. Two volunteers (Asha, Ravi) see the same single available bundle (`Reset demo` gives Available `1`, Reserved `0`, Delivered `5`, Total `6`).
 2. Both claim it at the same time (click **Race for Last Bundle**; both `POST /claims` requests fire in the same tick with randomized firing order and distinct `request_id`s).
 3. One gets `201` (`You got it!`), the other gets `409` (`Already claimed`), and counts update to Available `0`, Reserved `1`, Delivered `5`, Total `6`.
