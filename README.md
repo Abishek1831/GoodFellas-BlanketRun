@@ -98,7 +98,9 @@ python scripts/race_http.py http://127.0.0.1:8001
 
 ## AI tools used
 
-- **Backend & integration** (`app.py`, `chalicelib/db.py`, `schema.sql`, `seed.py`, `store.py`, `tests/test_store.py`, `scripts/race_http.py`, integration fixes, and browser verification): **Antigravity** (Gemini; browser subagent on Gemini Flash).
-- **Frontend & initial docs** (`chalicelib/index.html`, initial `README.md` and `WRITEUP.md`): **VS Code Copilot SDK** (exact model not recorded in the repo).
+- **Planning, architecture, contract, and review:** Claude (reported in the project handoff; exact model to be confirmed by the team).
+- **Backend and integration:** Antigravity (exact selected model to be confirmed by the team).
+- **Frontend and initial docs:** AI assistance used by the teammate; tool and model to be confirmed by the teammate.
+- **Final local verification and documentation fixes:** OpenAI Codex (GPT-6).
 
 All code and API behavior were checked against the frozen `CONTRACT.md`, `pytest -q`, `scripts/race_http.py`, and live browser testing.
