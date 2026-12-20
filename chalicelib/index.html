@@ -1124,11 +1124,16 @@
         return;
       }
 
-      const promises = racers.map(volunteer => api('POST', '/claims', {
-        bundle_id: bundle.bundle_id,
-        volunteer_id: volunteer.volunteer_id,
-        request_id: createRequestId(`race-${volunteer.name.toLowerCase()}`)
-      }));
+      const order = Math.random() < 0.5 ? [0, 1] : [1, 0];
+      const promises = new Array(racers.length);
+      for (const idx of order) {
+        const volunteer = racers[idx];
+        promises[idx] = api('POST', '/claims', {
+          bundle_id: bundle.bundle_id,
+          volunteer_id: volunteer.volunteer_id,
+          request_id: createRequestId(`race-${volunteer.name.toLowerCase()}`)
+        });
+      }
 
       const outcomes = await Promise.allSettled(promises);
       raceResults.replaceChildren();
