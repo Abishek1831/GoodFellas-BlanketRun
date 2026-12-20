@@ -4,7 +4,7 @@ Blanket Run prevents two winter-drive volunteers from claiming the last blanket 
 
 ## Where AWS fits
 
-The API is served by [AWS Chalice](https://github.com/aws/chalice), AWS's open-source Python framework, run locally via `chalice local --stage dev --port <PORT> --no-autoreload` (open `http://127.0.0.1:<PORT>/`; use `127.0.0.1` on Windows to avoid IPv6 delay). It runs on a laptop with no AWS account. SQLite stores reservations locally with a partial unique index (`one_live_claim_per_bundle`) and `BEGIN IMMEDIATE` write transactions. This project is not deployed to AWS.
+The API is served by [AWS Chalice](https://github.com/aws/chalice), AWS's open-source Python framework, run locally via `chalice local --stage dev --port 8001 --no-autoreload` (open `http://127.0.0.1:8001/`; use `127.0.0.1` on Windows to avoid IPv6 delay). It runs on a laptop with no AWS account. SQLite stores reservations locally with a partial unique index (`one_live_claim_per_bundle`) and `BEGIN IMMEDIATE` write transactions. This project is not deployed to AWS.
 
 ## Demo steps
 
@@ -14,7 +14,7 @@ The API is served by [AWS Chalice](https://github.com/aws/chalice), AWS's open-s
 4. The winner cancels, returning the bundle to Available (`1 / 0 / 5 / 6`).
 5. The other volunteer claims and delivers it (`0 / 0 / 6 / 6`). Stock is correct at every step.
 
-Verify with `pytest -q` (includes 25 two-thread races, a ten-thread race, raw SQL uniqueness, and `503 BUSY` lock timeout) and `python scripts/race_http.py http://127.0.0.1:<PORT>`.
+Verify with `pytest -q` (includes 25 two-thread races, a ten-thread race, raw SQL uniqueness, and `503 BUSY` lock timeout) and `python scripts/race_http.py http://127.0.0.1:8001`.
 
 ## Limitations & AI tools used
 

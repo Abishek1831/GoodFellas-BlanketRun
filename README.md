@@ -15,16 +15,16 @@ python -m venv .venv
 .\.venv\Scripts\activate        # Windows PowerShell
 # source .venv/bin/activate     # macOS / Linux
 pip install -r requirements.txt -r requirements-dev.txt
-chalice local --stage dev --port <PORT> --no-autoreload
+chalice local --stage dev --port 8001 --no-autoreload
 ```
 
 Then open:
 
 ```text
-http://127.0.0.1:<PORT>/
+http://127.0.0.1:8001/
 ```
 
-- If `<PORT>` is already in use, choose another free port number.
+- If port `8001` is already in use, choose another free port number in both commands and the browser URL.
 - Use `127.0.0.1`, not `localhost`, to avoid a ~2-second Windows IPv6 fallback delay per request.
 - Always pass `--no-autoreload` so SQLite writes to `blanketrun.db` in the repo root do not trigger Chalice's file watcher to restart the server mid-request.
 
@@ -82,10 +82,10 @@ Run the unit, race, constraint, and lock-timeout test suite:
 pytest -q
 ```
 
-Run the real concurrent HTTP race script against a running `chalice local` server (using the same `<PORT>`):
+Run the real concurrent HTTP race script against a running `chalice local` server (using the same port):
 
 ```powershell
-python scripts/race_http.py http://127.0.0.1:<PORT>
+python scripts/race_http.py http://127.0.0.1:8001
 ```
 
 ## Limitations
