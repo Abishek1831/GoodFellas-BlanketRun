@@ -620,7 +620,7 @@
         row.className = `log-row${entry.status >= 400 ? ' error' : ''}`;
 
         const method = document.createElement('span');
-        method.className = `method ${entry.method.toLower === 'post' ? 'post' : ''}`;
+        method.className = `method ${entry.method.toLowerCase() === 'post' ? 'post' : ''}`;
         method.textContent = entry.method;
 
         const detail = document.createElement('div');
