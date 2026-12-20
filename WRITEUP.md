@@ -20,4 +20,4 @@ Verify with `pytest -q` (includes 25 two-thread races, a ten-thread race, raw SQ
 
 Limitations: seeded identities, no real auth, local SQLite, single node. A `?mock=1` mode exists only for UI development.
 
-AI tools used: **Claude** for planning and review; **Antigravity** for backend and integration; teammate's frontend AI tool and model pending confirmation; **OpenAI Codex (GPT-6)** for final local verification and documentation fixes. Exact Claude and Antigravity models are pending team confirmation.
+AI tools used: **Claude** for planning and review; **Antigravity** for backend and integration; an AI coding assistant used by the frontend teammate (product name not recorded); and **OpenAI Codex (GPT-6)** for final local verification and documentation fixes.
