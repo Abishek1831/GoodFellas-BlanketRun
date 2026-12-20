@@ -1,12 +1,22 @@
 """Thin AWS Chalice HTTP layer for Blanket Run (local via `chalice local`)."""
 
 import json
+import os
 from pathlib import Path
 
 from chalice import Chalice, Response
 
-from chalicelib import store
 from chalicelib.db import StoreError
+
+BACKEND = os.environ.get("BLANKETRUN_BACKEND", "sqlite").strip().lower()
+if BACKEND == "dynamodb":
+    from chalicelib import store_dynamo as store
+elif BACKEND == "sqlite":
+    from chalicelib import store
+else:
+    raise ValueError(
+        f"Unsupported BLANKETRUN_BACKEND {BACKEND!r}. Expected 'sqlite' or 'dynamodb'."
+    )
 
 app = Chalice(app_name="blanket-run")
 
@@ -27,7 +37,8 @@ PLACEHOLDER_HTML = """<!doctype html>
 </html>
 """
 
-store.init_db()
+if BACKEND == "sqlite":
+    store.init_db()
 
 
 def _json_response(payload, status_code=200):
