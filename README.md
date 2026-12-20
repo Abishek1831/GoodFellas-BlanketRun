@@ -1,108 +1,331 @@
-# Blanket Run
+# 🧣 Blanket Run
+### Winter Drive Coordination & Volunteer Claim Management
 
-Blanket Run is a local winter-drive volunteer coordination board that prevents two volunteers from claiming the last blanket bundle. The API is served by [AWS Chalice](https://github.com/aws/chalice) via `chalice local`, backed by SQLite.
+Blanket Run is a winter donation coordination platform that helps volunteers manage blanket distribution in a simple and organised way.
 
-## Problem being solved
+It solves a common coordination problem: when multiple volunteers try to collect the last available donation bundle at the same time, duplicate reservations can occur. Blanket Run prevents this using database-level concurrency control, ensuring that each bundle has only one active claim.
 
-During a cold-weather drive, two volunteers may see the same last bundle and try to claim it at the same time. Spreadsheets or chat threads let both assume they got it. Blanket Run enforces one live claim per bundle in the database and derives every stock count from the `claims` table on each `GET /board`.
+---
 
-## Run the app (real API)
+## 🎯 The Problem
 
-From the project root (Python 3.11, tested):
+During winter donation drives, shelters and community organisations depend on volunteers to distribute essential supplies.
+
+However, coordinating available bundles through spreadsheets or chat messages can create problems:
+
+- Multiple volunteers may try to claim the same bundle.
+- Donation inventory can become inconsistent.
+- Coordinators may struggle to track reserved and delivered supplies.
+- Cancelled reservations may not be communicated properly.
+
+## 💡 Our Solution
+
+Blanket Run provides a centralised dashboard for tracking donation bundles and coordinating volunteers.
+
+Volunteers can:
+- View available donation bundles.
+- Claim bundles for distribution.
+- Cancel existing reservations.
+- Mark reserved bundles as delivered.
+- View updated inventory information.
+
+The system ensures that two volunteers cannot successfully claim the same final available bundle.
+
+---
+
+## ⭐ Key Features
+
+- **Live Inventory Tracking:** Displays available, reserved and delivered bundle counts.
+- **Volunteer Coordination:** Provides separate volunteer panels for Asha and Ravi.
+- **Concurrent Claim Handling:** Prevents duplicate active reservations.
+- **Claim Cancellation:** Releases reserved bundles for other volunteers.
+- **Delivery Tracking:** Updates bundle status after delivery.
+- **Activity History:** Maintains a record of claim-related activities.
+- **Demo Reset:** Restores the predefined last-bundle scenario for testing.
+
+---
+
+## ⚙️ How the Race Condition Demo Works
+
+The main technical demonstration is a simultaneous claim attempt.
+
+1. The demo starts with 6 bundles: 5 delivered and 1 available.
+2. Asha and Ravi attempt to claim the same final available bundle.
+3. Both requests are sent concurrently.
+4. The database allows only one active claim.
+
+**Expected result:**
+
+| Response | Meaning |
+|---|---|
+| HTTP 201 | Claim successfully created |
+| HTTP 409 | Bundle already claimed |
+
+The inventory then shows:
+
+| Status | Count |
+|---|---:|
+| Available | 0 |
+| Reserved | 1 |
+| Delivered | 5 |
+| Total | 6 |
+
+The winning volunteer can cancel the reservation, allowing the other volunteer to claim and deliver the bundle.
+
+---
+
+## 🏗️ Technology Stack
+
+| Component | Technology |
+|---|---|
+| Frontend | HTML, CSS, JavaScript |
+| Backend | Python |
+| API Framework | AWS Chalice |
+| Database | SQLite |
+| Concurrency Control | SQLite transactions and partial unique index |
+| Testing | Pytest and Python HTTP race script |
+
+---
+
+## 🧩 Architecture
+
+```text
+             Volunteer Browser
+                    |
+                    v
+          Frontend (HTML/CSS/JS)
+                    |
+                    v
+             HTTP Requests
+                    |
+                    v
+          AWS Chalice Local API
+                 (app.py)
+                    |
+                    v
+          Claim Service
+        (chalicelib/store.py)
+                    |
+                    v
+              SQLite DB
+           (blanketrun.db)
+```
+
+### Concurrency Protection
+
+Blanket Run uses a SQLite partial unique index to enforce one live claim per bundle.
+
+```sql
+CREATE UNIQUE INDEX one_live_claim_per_bundle
+ON claims(bundle_id)
+WHERE status IN ('reserved', 'delivered');
+```
+
+The backend also uses write transactions to coordinate simultaneous claim operations.
+
+Inventory counts are derived from the `claims` table whenever `GET /board` is requested. No separate stock counter is maintained.
+
+After every write operation, including a conflict response, the frontend fetches the latest board data.
+
+---
+
+## ☁️ Where AWS Fits
+
+- **AWS Chalice:** AWS open-source Python framework used to build the backend API.
+- **Local execution:** The application runs using `chalice local`.
+- **SQLite:** Stores donation reservations and claim history locally.
+- **Cloud deployment:** The official SQLite submission build is not deployed to AWS cloud infrastructure.
+
+The current build does not use AWS Lambda, Amazon API Gateway or Amazon DynamoDB as deployed services.
+
+---
+
+## 📁 Project Structure
+
+```text
+Blanket-Run/
+│
+├── app.py
+├── requirements.txt
+├── requirements-dev.txt
+├── CONTRACT.md
+│
+├── .chalice/
+│   └── config.json
+│
+├── chalicelib/
+│   ├── __init__.py
+│   ├── db.py
+│   ├── schema.sql
+│   ├── seed.py
+│   ├── store.py
+│   └── index.html
+│
+├── scripts/
+│   └── race_http.py
+│
+├── tests/
+│
+├── README.md
+├── WRITEUP.md
+└── DEMO_SCRIPT.md
+```
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- Python 3.10–3.12
+- Git
+- Windows PowerShell or a compatible terminal
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Abishek1831/GoodFellas-BlanketRun.git
+
+cd GoodFellas-BlanketRun
+```
+
+### 2. Create a virtual environment
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\activate        # Windows PowerShell
-# source .venv/bin/activate     # macOS / Linux
+```
+
+### 3. Activate the environment
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+macOS / Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+### 4. Install dependencies
+
+```bash
 pip install -r requirements.txt -r requirements-dev.txt
+```
+
+### 5. Start the application
+
+```powershell
 chalice local --stage dev --port 8001 --no-autoreload
 ```
 
-Then open:
+### 6. Open the application
+
+Visit:
 
 ```text
 http://127.0.0.1:8001/
 ```
 
-- If port `8001` is already in use, choose another free port number in both commands and the browser URL.
-- Use `127.0.0.1`, not `localhost`, to avoid a ~2-second Windows IPv6 fallback delay per request.
-- Always pass `--no-autoreload` so SQLite writes to `blanketrun.db` in the repo root do not trigger Chalice's file watcher to restart the server mid-request.
+On first startup, the application creates and seeds `blanketrun.db` with the `last_bundle` scenario.
 
-On first start, the server creates and seeds `blanketrun.db` with the `last_bundle` scenario (5 delivered, 1 available).
+**Windows notes:**
+- Use `127.0.0.1` instead of `localhost` to avoid IPv6 fallback delays.
+- Use `--no-autoreload` to prevent database file changes from triggering unexpected server restarts.
+- If port 8001 is occupied, select another available port and use it consistently.
 
-### Development-only mock mode
+---
 
-`chalicelib/index.html?mock=1` runs an in-memory mock for UI development without starting the Python server. Use the real `chalice local` server above for demos and testing.
+## 🧪 Testing
 
-## Where AWS fits
+### Run automated tests
 
-- The HTTP API is served by **AWS Chalice**, AWS's open-source Python framework (<https://github.com/aws/chalice>), run locally with `chalice local`.
-- It runs completely on a laptop with **no AWS account** and **no credentials**.
-- **SQLite** stores reservations locally (`blanketrun.db`) and owns the concurrency guarantee through a partial unique index (`one_live_claim_per_bundle ON claims(bundle_id) WHERE status IN ('reserved','delivered')`).
-- This branch is **not deployed to AWS** (no AWS Lambda, API Gateway, or other cloud services are used here).
-
-## Architecture
-
-```text
-Browser (chalicelib/index.html: board + Asha & Ravi panels)
-  -> fetch JSON (same origin, API_BASE derived from location.pathname)
-  -> AWS Chalice local HTTP API (app.py)
-  -> Claim service (chalicelib/store.py, BEGIN IMMEDIATE write transactions)
-  -> SQLite file (blanketrun.db, partial unique index on live claims)
-```
-
-There is no stored stock counter. Every write—including a `409 Conflict`—is followed by a fresh `GET /board`.
-
-## API endpoints
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `GET` | `/` | Serves `chalicelib/index.html` |
-| `GET` | `/board` | Returns `counts`, `volunteers`, `bundles`, `pickup_point`, `as_of`, and `activity` |
-| `POST` | `/claims` | Reserve a bundle (`201` new, `200` idempotent replay, `409` conflict, `422` bad request, `503` busy) |
-| `POST` | `/claims/{claim_id}/cancel` | Cancel a reserved claim (owner only; `403` wrong volunteer, `409` invalid state) |
-| `POST` | `/claims/{claim_id}/deliver` | Mark a reserved claim delivered (owner only) |
-| `POST` | `/demo/reset?scenario=last_bundle` | Reset claims and reseed (`last_bundle` or `fresh`) |
-
-## Demo steps
-
-For an 80-second video narration and shot list, see [DEMO_SCRIPT.md](DEMO_SCRIPT.md). The recorded local demo shows the real Chalice API and is not a claim of cloud deployment.
-
-1. Two volunteers (Asha, Ravi) see the same single available bundle (`Reset demo` gives Available `1`, Reserved `0`, Delivered `5`, Total `6`).
-2. Both claim it at the same time (click **Race for Last Bundle**; both `POST /claims` requests fire in the same tick with randomized firing order and distinct `request_id`s).
-3. One gets `201` (`You got it!`), the other gets `409` (`Already claimed`), and counts update to Available `0`, Reserved `1`, Delivered `5`, Total `6`.
-4. The winner cancels, so the bundle is Available again (`1 / 0 / 5 / 6`).
-5. The other volunteer claims the bundle and delivers it. Stock is correct at every step (`0 / 0 / 6 / 6`).
-
-Result cards stay in fixed order (Asha left, Ravi right) regardless of firing order, and cancelled claims remain in the database and `activity` list as history.
-
-## Tests
-
-Run the unit, race, constraint, and lock-timeout test suite:
-
-```powershell
+```bash
 pytest -q
 ```
 
-Run the real concurrent HTTP race script against a running `chalice local` server (using the same port):
+### Run the concurrent HTTP race test
 
-```powershell
+Start the local Chalice server first, then open another terminal and run:
+
+```bash
 python scripts/race_http.py http://127.0.0.1:8001
 ```
 
-## Limitations
+The test checks whether competing volunteers receive the expected claim and conflict responses.
 
-- **Seeded identities only** (`v_asha`, `v_ravi`); no accounts or sign-up.
-- **No real authentication** or authorization beyond checking the submitted `volunteer_id` against the claim owner.
-- **Local SQLite database** (`blanketrun.db`); no managed cloud database or backups.
-- **Single node**, run locally with `chalice local` (not deployed to AWS).
-- No maps/routing, live inventory feeds, or automatic polling.
+---
 
-## AI tools used
+## 🖥️ Development Mock Mode
 
-- **Planning, architecture, contract, and review:** Claude.
-- **Backend and integration:** Antigravity.
-- **Frontend and initial docs:** The teammate used AI coding assistance; its product name was not recorded.
-- **Final local verification and documentation fixes:** OpenAI Codex (GPT-6).
+The frontend also provides an in-memory mock mode for UI development.
 
-All code and API behavior were checked against the frozen `CONTRACT.md`, `pytest -q`, `scripts/race_http.py`, and live browser testing.
+Open:
+
+```text
+chalicelib/index.html?mock=1
+```
+
+Mock mode does not require the Python backend or SQLite database.
+
+**Important:** Mock mode is only for frontend testing. Use the real Chalice local server for backend demonstrations and API testing.
+
+---
+
+## 📹 Demo
+
+The demonstration covers:
+
+1. Resetting the last-bundle scenario.
+2. Showing the initial inventory.
+3. Running the simultaneous volunteer claim.
+4. Demonstrating the HTTP 201 and HTTP 409 responses.
+5. Cancelling the successful reservation.
+6. Allowing the other volunteer to claim the bundle.
+7. Marking the bundle as delivered.
+
+See [DEMO_SCRIPT.md](DEMO_SCRIPT.md) for the demonstration narration and shot list.
+
+---
+
+## ⚠️ Current Limitations
+
+- Uses predefined volunteer identities (`v_asha` and `v_ravi`).
+- Does not include user registration or authentication.
+- Uses local SQLite storage without managed cloud backups.
+- Runs as a single local application instance.
+- Does not include maps, routing or live inventory feeds.
+- Does not automatically poll for inventory changes.
+
+---
+
+## 🔮 Future Scope
+
+- Cloud deployment using AWS Lambda and Amazon API Gateway.
+- Migration to Amazon DynamoDB for managed cloud storage.
+- Volunteer authentication and role management.
+- Real-time inventory updates.
+- Location-based shelter and pickup coordination.
+- Improved reporting for donation coordinators.
+
+---
+
+## 👥 Team
+
+**Team GoodFellas**
+
+Built for **WeMakeDevs Winter Hacks – Bharat Builds Tour**.
+
+---
+
+## 📌 Project Information
+
+**Project:** Blanket Run  
+**Category:** Community Support / Winter Donation Coordination  
+**Backend:** AWS Chalice (local execution)  
+**Database:** SQLite  
+**Repository:** [GoodFellas-BlanketRun](https://github.com/Abishek1831/GoodFellas-BlanketRun)
+
+**Our goal:** Make winter donation distribution more organised, reliable and transparent, one bundle at a time.
