@@ -4,7 +4,7 @@
 
 **A winter-drive coordinator board where the database—not the browser—decides who claims the last bundle.**
 
-Built for **AWS Winter Hacks 2026** (WeMakeDevs × AWS Builder Center, 17–20 Dec 2026) · Team **GoodFellas**
+Built for **AWS Winter Hacks 2026** (WeMakeDevs × AWS Builder Center · Bharat Builds Tour, 17–20 Dec 2026) · Team **GoodFellas**
 
 ![Python 3.11](https://img.shields.io/badge/Python-3.11%20tested-3776AB?style=flat-square&logo=python&logoColor=white)
 ![AWS Chalice](https://img.shields.io/badge/API-AWS%20Chalice%20(local)-FF9900?style=flat-square&logo=amazonaws&logoColor=white)
@@ -27,23 +27,29 @@ Built for **AWS Winter Hacks 2026** (WeMakeDevs × AWS Builder Center, 17–20 D
 
 ## Why Blanket Run?
 
-During a winter blanket drive, volunteers coordinate from spreadsheets or group chats. When only **one bundle** remains at the pickup hall, two volunteers can see "Available," head over at the same time, and leave one shelter short.
+During a winter donation drive, shelters depend on volunteers to collect and deliver supplies. Coordinating from spreadsheets or chat threads breaks down the moment only **one bundle** remains:
 
-Blanket Run makes that race **impossible to lose silently** and **obvious on screen**:
+- Multiple volunteers can think they claimed the same bundle.
+- Stock counts drift from reality.
+- Cancelled reservations stay ambiguous, or a late cancel wipes a newer volunteer's claim.
 
-1. **Two volunteers race for the last bundle** — both `POST /claims` requests fire in the same tick with randomized firing order and unique `request_id`s.
-2. **The database picks exactly one winner** — one receives **`201` (`You got it!`)**, the other receives **`409` (`Already claimed`)**.
-3. **Stock cannot drift** — there is no stored stock counter anywhere. Every tile and shelter rollup is derived from the `claims` table on every `GET /board`.
-4. **History survives cancellation** — cancelling targets the `claim_id`, never the `bundle_id`, so a stale cancel can never release a newer volunteer's reservation.
+Blanket Run solves this with a single shared dashboard where **the database enforces one live claim per bundle** and every count is derived straight from the `claims` table:
+
+- **Live inventory & shelter rollup:** Displays `Available`, `Reserved`, `Delivered`, `Total Bundles`, and per-shelter delivered/total progress from `GET /board`.
+- **Two-volunteer race:** Separate panels for **Asha** and **Ravi** plus a **Race for Last Bundle** button that fires both `POST /claims` requests in the same tick with randomized firing order and distinct `request_id`s.
+- **One winner, one conflict:** One request receives **`201` (`You got it!`)**, the other receives **`409` (`Already claimed`)**.
+- **Safe cancellation & history:** Cancels target `claim_id` (not `bundle_id`), so a stale cancel returns `409 INVALID_STATE` without touching a newer reservation. Cancelled claims remain in the database and `activity` feed.
+- **Live API activity log:** Shows the latest 30 real HTTP calls with color-coded `GET` / `POST` badges and statuses.
+- **One-click demo reset:** Restores the `last_bundle` scenario (5 delivered, 1 available) cleanly.
 
 ---
 
 ## Where AWS Fits
 
 - The HTTP API is served by **[AWS Chalice](https://github.com/aws/chalice)** (AWS's open-source Python framework) running locally via `chalice local --stage dev`.
-- Everything runs **entirely on a laptop** with **no AWS account** and **no credentials**.
-- **SQLite** (`blanketrun.db`) stores reservations locally and enforces the uniqueness invariant.
-- **This `main` branch is not deployed to AWS** (no AWS Lambda, API Gateway, or other cloud services are used in the local demo build).
+- Everything runs **completely on a laptop** with **no AWS account** and **no credentials**.
+- **SQLite** (`blanketrun.db`) stores reservations and claim history locally and enforces the uniqueness invariant.
+- **This `main` branch is not deployed to AWS** — it does not run AWS Lambda, Amazon API Gateway, or Amazon DynamoDB as deployed services.
 
 ---
 
@@ -77,7 +83,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_live_claim_per_bundle
   ON claims(bundle_id) WHERE status IN ('reserved','delivered');
 ```
 
-- Cancelled claims stay in `claims` as history (visible in `activity`) without blocking a new reservation.
+- Cancelled claims stay in `claims` as history without blocking a new reservation.
 - Every write runs inside a short `BEGIN IMMEDIATE ... COMMIT` transaction with `WAL` journaling, `foreign_keys=ON`, and `busy_timeout` (env `BLANKETRUN_BUSY_TIMEOUT_MS`, default `3000`).
 - Every write in the UI—including `409 Conflict`—is followed by a fresh `GET /board`.
 - `503 BUSY` responses are displayed as **`Busy, retrying`** (and retried automatically), never as `Already claimed`.
@@ -86,7 +92,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_live_claim_per_bundle
 
 ## Quick Start
 
-Tested on **Python 3.11**.
+**Prerequisites:** Python **3.11** (tested), Git, and Windows PowerShell or a POSIX shell.
 
 ### Windows (PowerShell)
 
@@ -94,7 +100,7 @@ Tested on **Python 3.11**.
 git clone https://github.com/Abishek1831/GoodFellas-BlanketRun.git
 cd GoodFellas-BlanketRun
 python -m venv .venv
-.\.venv\Scripts\activate
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt -r requirements-dev.txt
 chalice local --stage dev --port 8001 --no-autoreload
 ```
@@ -116,7 +122,7 @@ Then open:
 http://127.0.0.1:8001/
 ```
 
-> **Three practical tips**
+> **Practical tips**
 > - **Use `127.0.0.1`, not `localhost`** — avoids a ~2-second Windows IPv6 fallback delay per request.
 > - **Always pass `--no-autoreload`** — prevents SQLite writes to `blanketrun.db` in the repo root from triggering Chalice's file watcher to restart mid-request.
 > - If port `8001` is busy, swap it in the run command, browser URL, and race script command.
@@ -247,6 +253,13 @@ GoodFellas-BlanketRun/
 - **Single node**, run locally with `chalice local` (not deployed to AWS).
 - No maps/routing, live external inventory feeds, or automatic polling.
 
+## Future Scope *(not in this build)*
+
+- Cloud deployment using AWS Lambda and Amazon API Gateway.
+- Managed cloud database with atomic conditional transactions (e.g., Amazon DynamoDB).
+- Volunteer authentication, role management, and shelter-side delivery confirmation.
+- Real-time notifications and richer coordinator reporting.
+
 ---
 
 ## AI Tools Used
@@ -262,6 +275,6 @@ All code and API behavior were checked against the frozen `CONTRACT.md`, `pytest
 
 <div align="center">
 
-**Team GoodFellas** · Built for AWS Winter Hacks 2026 (WeMakeDevs × AWS Builder Center)
+**Team GoodFellas** · Built for **WeMakeDevs Winter Hacks – Bharat Builds Tour** (AWS Winter Hacks 2026)
 
 </div>
