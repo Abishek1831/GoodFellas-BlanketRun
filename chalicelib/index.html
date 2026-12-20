@@ -563,7 +563,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const API_BASE = new URLSearchParams(location.search).get('api') || '';
+    const PATH_BASE = location.protocol === 'file:' ? '' : location.pathname.replace(/\/+$/, '');
+    const API_BASE = new URLSearchParams(location.search).get('api') || PATH_BASE;
     const isMockMode = new URLSearchParams(location.search).get('mock') === '1'
       || (location.protocol === 'file:' && !API_BASE);
     document.getElementById('modeLabel').textContent = isMockMode ? 'Mock demo' : 'API connected';
