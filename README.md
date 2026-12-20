@@ -8,22 +8,23 @@ During a cold-weather drive, two volunteers may see the same last bundle and try
 
 ## Run the app (real API)
 
-From the project root (Python 3.10+):
+From the project root (Python 3.11, tested):
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\activate
+.\.venv\Scripts\activate        # Windows PowerShell
+# source .venv/bin/activate     # macOS / Linux
 pip install -r requirements.txt -r requirements-dev.txt
-chalice local --stage dev --port 8000 --no-autoreload
+chalice local --stage dev --port <PORT> --no-autoreload
 ```
 
 Then open:
 
 ```text
-http://127.0.0.1:8000/
+http://127.0.0.1:<PORT>/
 ```
 
-- If port `8000` is already in use, replace `8000` with another free port (for example `8001`).
+- If `<PORT>` is already in use, choose another free port number.
 - Use `127.0.0.1`, not `localhost`, to avoid a ~2-second Windows IPv6 fallback delay per request.
 - Always pass `--no-autoreload` so SQLite writes to `blanketrun.db` in the repo root do not trigger Chalice's file watcher to restart the server mid-request.
 
@@ -81,7 +82,7 @@ Run the unit, race, constraint, and lock-timeout test suite:
 pytest -q
 ```
 
-Run the real concurrent HTTP race script against a running `chalice local` server (replacing `<PORT>` with your port, e.g. `8000` or `8001`):
+Run the real concurrent HTTP race script against a running `chalice local` server (using the same `<PORT>`):
 
 ```powershell
 python scripts/race_http.py http://127.0.0.1:<PORT>
