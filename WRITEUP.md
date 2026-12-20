@@ -1,13 +1,23 @@
 # Blanket Run
 
-Blanket Run addresses a practical winter-drive problem: community volunteers must know exactly which bundles are available, reserved, and delivered. A spreadsheet or informal message thread can leave two volunteers claiming the same bundle or an old message suggesting false availability. Our proposed solution is a clear coordination board with volunteer-specific claim controls and immediate inventory refreshes.
+Blanket Run prevents two winter-drive volunteers from claiming the last blanket bundle. Informal chats or spreadsheets let both assume a bundle is theirs. Our dashboard gives Asha and Ravi one shared board where the database—not the browser—decides who gets the bundle, and stock counts are derived from `claims` on every `GET /board`.
 
-Volunteers Asha and Ravi work from a shared dashboard that shows the pickup point and the state of every bundle. Each volunteer can claim an available bundle, cancel only their own reservation, or confirm delivery. Cancelled claims remain in history but release the bundle for a later volunteer. The inventory table displays the bundle label, ID, shelter, state, and current volunteer, making coordination visible to everyone.
+## Where AWS fits
 
-The central demo is a race for the final available bundle. Blanket Run reads the latest board, selects the first available bundle, creates two unique request IDs, and sends one claim for Asha and one for Ravi concurrently. `Promise.allSettled()` records both real outcomes, so one volunteer receives 201 while the other receives 409 because the bundle is already claimed. The UI does not choose or simulate the winner.
+The API is served by [AWS Chalice](https://github.com/aws/chalice), AWS's open-source Python framework, run locally via `chalice local --stage dev --port 8000 --no-autoreload` (open `http://127.0.0.1:8000/`; use `127.0.0.1` on Windows to avoid IPv6 delay). It runs on a laptop with no AWS account. SQLite stores reservations locally with a partial unique index (`one_live_claim_per_bundle`) and `BEGIN IMMEDIATE` write transactions. This project is not deployed to AWS.
 
-Stock correctness is not maintained by JavaScript counters. Every operation re-fetches `GET /board`, and the displayed counts come directly from that response. Backend SQLite claims determine state, while a partial unique index allows only one reserved or delivered claim per bundle. Short write transactions and database locking protect simultaneous actions. A successful or unsuccessful claim therefore cannot leave the dashboard with invented inventory totals.
+## Demo steps
 
-The interface is built with self-contained HTML, CSS, and vanilla JavaScript. It supports an in-memory mock, direct `file://` development, and same-origin calls to AWS Chalice running locally. It does not claim cloud deployment to AWS Lambda or API Gateway.
+1. Two volunteers (Asha, Ravi) see the same single available bundle (`1` available, `5` delivered).
+2. Both claim it at the same time via **Race for Last Bundle** (randomized firing order, distinct `request_id`s, same tick).
+3. One gets `201` ("You got it"), the other gets `409` ("Already claimed"), and counts update to `0 / 1 / 5 / 6`.
+4. The winner cancels, returning the bundle to Available (`1 / 0 / 5 / 6`).
+5. The other volunteer claims and delivers it (`0 / 0 / 6 / 6`). Stock is correct at every step.
 
-Demo highlights include reset to the last-bundle scenario, live cancel and delivery transitions, replay-safe request IDs, visible 409 conflicts, and retryable 503 Busy responses. Future improvements could include authenticated volunteer accounts, shelter-side delivery confirmation, richer operational reporting, and a managed deployment. AI-assisted development was used for frontend and documentation work, with final behavior guided by `CONTRACT.md`.
+Verify with `pytest -q` (includes 25 two-thread races, a ten-thread race, raw SQL uniqueness, and `503 BUSY` lock timeout) and `python scripts/race_http.py http://127.0.0.1:8000`.
+
+## Limitations & AI tools used
+
+Limitations: seeded identities, no real auth, local SQLite, single node. A `?mock=1` mode exists only for UI development.
+
+AI tools used: **Antigravity** (Gemini; browser subagent on Gemini Flash) for backend and integration; **VS Code Copilot SDK** for the initial frontend and docs.
