@@ -25,7 +25,8 @@ BUNDLES = (
 
 VALID_SCENARIOS = ("last_bundle", "fresh")
 
-SEED_TIMESTAMP = "2026-12-20T18:00:00Z"
+# Earlier than live demo UTC timestamps (18:00 IST = 12:30 UTC) so new claims sort first in activity.
+SEED_TIMESTAMP = "2026-12-20T12:00:00Z"
 
 LAST_BUNDLE_CLAIMS = (
     ("c_seed_001", "b_001", "v_asha", "seed-001", "delivered", SEED_TIMESTAMP, SEED_TIMESTAMP),

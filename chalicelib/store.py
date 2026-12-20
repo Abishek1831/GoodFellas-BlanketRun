@@ -2,15 +2,39 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
+import sqlite3
+from uuid import uuid4
 
 from chalicelib.db import StoreError, connect, get_db_path, read_txn, write_txn
 from chalicelib.seed import PICKUP_POINT, VALID_SCENARIOS, apply_scenario
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
+MAX_ID_LENGTH = 64
 
 
 def _utc_now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _validate_id(value, field_name):
+    if not isinstance(value, str) or value.strip() == "" or len(value) > MAX_ID_LENGTH:
+        raise StoreError(
+            "BAD_REQUEST",
+            f"{field_name} must be a non-empty string of at most {MAX_ID_LENGTH} characters",
+            422,
+        )
+
+
+def _row_to_claim(row):
+    return {
+        "claim_id": row["claim_id"],
+        "bundle_id": row["bundle_id"],
+        "volunteer_id": row["volunteer_id"],
+        "request_id": row["request_id"],
+        "status": row["status"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
 
 
 def init_db(db_path=None):
@@ -144,6 +168,135 @@ def get_board(db_path=None):
         }
 
 
+def claim_bundle(bundle_id, volunteer_id, request_id, db_path=None):
+    """Reserve a bundle atomically. Returns (claim_dict, created_bool)."""
+    _validate_id(bundle_id, "bundle_id")
+    _validate_id(volunteer_id, "volunteer_id")
+    _validate_id(request_id, "request_id")
+
+    with write_txn(db_path) as conn:
+        existing = conn.execute(
+            "SELECT claim_id, bundle_id, volunteer_id, request_id, status, created_at, updated_at "
+            "FROM claims WHERE request_id = ?",
+            (request_id,),
+        ).fetchone()
+        if existing is not None:
+            if existing["bundle_id"] == bundle_id and existing["volunteer_id"] == volunteer_id:
+                return (_row_to_claim(existing), False)
+            raise StoreError("BAD_REQUEST", "request_id reused with a different request", 422)
+
+        bundle = conn.execute(
+            "SELECT 1 FROM bundles WHERE bundle_id = ?",
+            (bundle_id,),
+        ).fetchone()
+        if bundle is None:
+            raise StoreError("NOT_FOUND", f"Bundle '{bundle_id}' not found", 404)
+
+        volunteer = conn.execute(
+            "SELECT 1 FROM volunteers WHERE volunteer_id = ?",
+            (volunteer_id,),
+        ).fetchone()
+        if volunteer is None:
+            raise StoreError("NOT_FOUND", f"Volunteer '{volunteer_id}' not found", 404)
+
+        claim_id = "c_" + uuid4().hex[:10]
+        now = _utc_now()
+        try:
+            conn.execute(
+                "INSERT INTO claims "
+                "(claim_id, bundle_id, volunteer_id, request_id, status, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, 'reserved', ?, ?)",
+                (claim_id, bundle_id, volunteer_id, request_id, now, now),
+            )
+        except sqlite3.IntegrityError as exc:
+            if "claims.request_id" in str(exc):
+                existing = conn.execute(
+                    "SELECT claim_id, bundle_id, volunteer_id, request_id, status, created_at, updated_at "
+                    "FROM claims WHERE request_id = ?",
+                    (request_id,),
+                ).fetchone()
+                if existing is not None:
+                    if existing["bundle_id"] == bundle_id and existing["volunteer_id"] == volunteer_id:
+                        return (_row_to_claim(existing), False)
+                    raise StoreError(
+                        "BAD_REQUEST",
+                        "request_id reused with a different request",
+                        422,
+                    ) from exc
+
+            live = conn.execute(
+                "SELECT status FROM claims "
+                "WHERE bundle_id = ? AND status IN ('reserved', 'delivered')",
+                (bundle_id,),
+            ).fetchone()
+            if live is not None:
+                message = "Already delivered" if live["status"] == "delivered" else "Already claimed"
+                raise StoreError("ALREADY_CLAIMED", message, 409) from exc
+            raise
+
+        claim = {
+            "claim_id": claim_id,
+            "bundle_id": bundle_id,
+            "volunteer_id": volunteer_id,
+            "request_id": request_id,
+            "status": "reserved",
+            "created_at": now,
+            "updated_at": now,
+        }
+        return (claim, True)
+
+
+def _transition_claim(claim_id, volunteer_id, target_status, db_path=None):
+    _validate_id(claim_id, "claim_id")
+    _validate_id(volunteer_id, "volunteer_id")
+
+    with write_txn(db_path) as conn:
+        row = conn.execute(
+            "SELECT claim_id, bundle_id, volunteer_id, request_id, status, created_at, updated_at "
+            "FROM claims WHERE claim_id = ?",
+            (claim_id,),
+        ).fetchone()
+        if row is None:
+            raise StoreError("NOT_FOUND", f"Claim '{claim_id}' not found", 404)
+
+        if row["volunteer_id"] != volunteer_id:
+            raise StoreError(
+                "WRONG_VOLUNTEER",
+                "Only the volunteer who holds this claim can modify it",
+                403,
+            )
+
+        if row["status"] != "reserved":
+            raise StoreError(
+                "INVALID_STATE",
+                f"Claim is already {row['status']}",
+                409,
+            )
+
+        now = _utc_now()
+        cursor = conn.execute(
+            "UPDATE claims SET status = ?, updated_at = ? "
+            "WHERE claim_id = ? AND status = 'reserved'",
+            (target_status, now, claim_id),
+        )
+        assert cursor.rowcount == 1, f"Expected 1 row updated for {claim_id}, got {cursor.rowcount}"
+
+        claim = _row_to_claim(row)
+        claim["status"] = target_status
+        claim["updated_at"] = now
+        return claim
+
+
+def cancel_claim(claim_id, volunteer_id, db_path=None):
+    """Cancel a reserved claim so the bundle returns to available."""
+    return _transition_claim(claim_id, volunteer_id, "cancelled", db_path=db_path)
+
+
+def deliver_claim(claim_id, volunteer_id, db_path=None):
+    """Mark a reserved claim as delivered."""
+    return _transition_claim(claim_id, volunteer_id, "delivered", db_path=db_path)
+
+
 def reset_demo(scenario, db_path=None):
     """Delete all claims and reseed the requested demo scenario."""
     if not isinstance(scenario, str) or scenario not in VALID_SCENARIOS:
@@ -157,4 +310,12 @@ def reset_demo(scenario, db_path=None):
     return {"ok": True, "scenario": scenario}
 
 
-__all__ = ["StoreError", "init_db", "get_board", "reset_demo"]
+__all__ = [
+    "StoreError",
+    "init_db",
+    "get_board",
+    "claim_bundle",
+    "cancel_claim",
+    "deliver_claim",
+    "reset_demo",
+]

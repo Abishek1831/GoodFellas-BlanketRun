@@ -11,10 +11,7 @@ from chalicelib.db import StoreError
 app = Chalice(app_name="blanket-run")
 
 INDEX_PATH = Path(__file__).resolve().parent / "chalicelib" / "index.html"
-JSON_HEADERS = {
-    "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": "*",
-}
+JSON_HEADERS = {"Content-Type": "application/json"}
 
 PLACEHOLDER_HTML = """<!doctype html>
 <html lang="en">
@@ -67,6 +64,52 @@ def index():
 def board():
     try:
         return _json_response(store.get_board(), status_code=200)
+    except Exception as exc:
+        return _error_response(exc)
+
+
+def _require_json_object():
+    try:
+        body = app.current_request.json_body
+    except Exception as exc:
+        raise StoreError("BAD_REQUEST", "Request body must be valid JSON", 422) from exc
+    if not isinstance(body, dict):
+        raise StoreError("BAD_REQUEST", "Request body must be a JSON object", 422)
+    return body
+
+
+@app.route("/claims", methods=["POST"], cors=True)
+def create_claim():
+    try:
+        body = _require_json_object()
+        claim, created = store.claim_bundle(
+            body.get("bundle_id"),
+            body.get("volunteer_id"),
+            body.get("request_id"),
+        )
+        if created:
+            return _json_response({"claim": claim}, status_code=201)
+        return _json_response({"claim": claim, "replay": True}, status_code=200)
+    except Exception as exc:
+        return _error_response(exc)
+
+
+@app.route("/claims/{claim_id}/cancel", methods=["POST"], cors=True)
+def cancel_claim(claim_id):
+    try:
+        body = _require_json_object()
+        claim = store.cancel_claim(claim_id, body.get("volunteer_id"))
+        return _json_response({"claim": claim}, status_code=200)
+    except Exception as exc:
+        return _error_response(exc)
+
+
+@app.route("/claims/{claim_id}/deliver", methods=["POST"], cors=True)
+def deliver_claim(claim_id):
+    try:
+        body = _require_json_object()
+        claim = store.deliver_claim(claim_id, body.get("volunteer_id"))
+        return _json_response({"claim": claim}, status_code=200)
     except Exception as exc:
         return _error_response(exc)
 
