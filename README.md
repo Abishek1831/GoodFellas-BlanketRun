@@ -1,133 +1,318 @@
 # Blanket Run
 
-Blanket Run is a local winter-drive volunteer coordination dashboard for tracking bundles from a pickup point to community shelters.
+**Blanket Run** is a winter-drive volunteer coordination platform for tracking donation bundles from pickup to shelter delivery.
 
-## Problem being solved
+Built for **WeMakeDevs Winter Hacks – Bharat Builds Tour**, the project gives volunteers Asha and Ravi a shared dashboard for available, reserved, and delivered bundles. Its primary demonstration is a simultaneous claim of the final available bundle, with the backend protecting inventory correctness.
 
-Community volunteers need a clear, accurate view of available, reserved, and delivered winter bundles. During a cold-weather drive, two volunteers may see the same bundle and attempt to claim it simultaneously. Blanket Run demonstrates that only one claim is accepted while keeping the board consistent at every step.
+> Blanket Run currently runs locally with AWS Chalice and SQLite. It is not deployed to AWS Lambda or API Gateway.
 
-## Main features
+## Problem Statement
 
-- Board-derived statistics for available, reserved, delivered, and total bundles
-- Separate Asha and Ravi volunteer panels
-- Claim, cancel, and deliver operations
-- Bundle inventory with shelter and current volunteer details
+Community winter drives need to coordinate limited bundles across volunteers and shelters. Informal calls or shared messages can allow two people to reserve the same bundle, and an out-of-date dashboard can show incorrect stock.
+
+Blanket Run provides a single operational view and makes claim, cancellation, and delivery actions explicit. Most importantly, it handles simultaneous claims so that only one active reservation can exist for a bundle.
+
+## Proposed Solution
+
+Blanket Run combines a browser dashboard with a Chalice HTTP API and an SQLite claims database.
+
+- Available, reserved, and delivered quantities are returned by `GET /board`.
+- Asha and Ravi have separate volunteer panels.
+- Claims are recorded in the database rather than represented by frontend stock counters.
+- A partial unique index prevents two live claims for the same bundle.
+- Write transactions keep claim transitions consistent.
+- The dashboard refreshes the board after every write, including conflicts.
+
+## Key Features
+
+- Responsive winter-themed operations dashboard
+- Board-derived Available, Reserved, Delivered, and Total Bundles statistics
+- Volunteer panels for Asha and Ravi using IDs returned by `/board`
+- Bundle claiming, reservation cancellation, and delivery confirmation
+- Bundle inventory showing label, ID, shelter, state, and current volunteer
 - Manual refresh and last-bundle demo reset
-- Latest 30 API calls with success and error status
-- Mock API mode and same-origin real API mode
-- Parallel race demonstration for the last available bundle
-- 503 retry handling with the same request ID
+- API activity log limited to the latest 30 calls
+- Count consistency warning if the board values do not add up
+- In-memory frontend mock mode for offline UI testing
+- Same-origin real API integration with optional `api` URL override
+- HTTP 503 busy handling with retries using the original request ID
 
-## Technology stack
+## Last-Bundle Race
 
-- HTML5
-- CSS3
-- Vanilla JavaScript
-- Browser Fetch API
-- No frameworks, build tools, external fonts, CDNs, or internet-required assets
+The primary demo is the race for `b_006`, the final available seed bundle.
 
-The backend is AWS Chalice locally and uses SQLite. This implementation does **not** claim a deployed AWS Lambda or API Gateway environment.
+1. The user selects **Race for Last Bundle**.
+2. The frontend reads the latest board and finds the first available bundle.
+3. It creates one unique request ID for Asha and one for Ravi.
+4. It sends both `POST /claims` requests concurrently using `Promise.allSettled()`.
+5. The backend processes the requests independently.
+6. One claim receives `201` with **You got it**.
+7. The competing claim receives `409` with **Already claimed**.
+8. The frontend shows both actual outcomes and refreshes `GET /board`.
 
-## Architecture
+The frontend does not choose a winner and does not simulate race results in real API mode.
 
-The browser loads [chalicelib/index.html](chalicelib/index.html) and calls the frozen contract over HTTP or through an in-memory mock implementation. In real mode, Chalice routes requests to backend store and database code. SQLite owns stock correctness through a partial unique index on live claims. The browser never calculates or adjusts stock counts.
-
-```text
-Browser dashboard
-  -> GET /board and claim/cancel/deliver routes
-  -> AWS Chalice local server
-  -> Python store layer
-  -> SQLite database
-```
-
-## Setup and execution
-
-### Mock mode
-
-Open:
+## Technical Architecture
 
 ```text
-chalicelib/index.html?mock=1
+Browser
+  HTML, CSS, and vanilla JavaScript
+  Fetch API
+        |
+        | JSON HTTP requests
+        v
+AWS Chalice local API
+  app.py: route parsing and StoreError mapping
+        |
+        v
+Claim service
+  store.py: business rules and transactions
+        |
+        v
+SQLite database
+  blanketrun.db
+  partial unique index on live claims
 ```
 
-The file can be opened directly from the filesystem. Mock mode is also selected automatically when the HTML is opened through `file://` without an API URL.
+### Frontend
 
-For an HTTP development server:
+The complete application is contained in `chalicelib/index.html`. It uses HTML5, CSS3, vanilla JavaScript, and the Fetch API. It has no framework, build step, external CDN, font, or image dependency.
+
+Counts and bundle states are displayed from `GET /board` responses. The frontend also checks that:
+
+```text
+available + reserved + delivered == total
+```
+
+and shows a warning if that condition is not met.
+
+### Backend
+
+The production/demo API is intended to run through AWS Chalice locally. The backend store layer uses short SQLite write transactions and a partial unique index:
+
+```sql
+CREATE UNIQUE INDEX IF NOT EXISTS one_live_claim_per_bundle
+  ON claims(bundle_id) WHERE status IN ('reserved', 'delivered');
+```
+
+SQLite therefore provides the real concurrency guarantee. The frontend does not maintain a stock counter.
+
+### Board and State Derivation
+
+- `available`: no live claim with `reserved` or `delivered` status
+- `reserved`: a current claim has `reserved` status
+- `delivered`: a current claim has `delivered` status
+- Cancellation changes a reserved claim to `cancelled`, making the bundle available again
+- Delivery changes a reserved claim to `delivered`
+- Cancel and deliver operations target the claim ID, preventing stale cancellations from affecting later reservations
+
+## Project Directory Structure
+
+The current repository branch contains the following relevant files:
+
+```text
+.
+|-- CONTRACT.md
+|-- README.md
+|-- WRITEUP.md
+|-- chalicelib/
+|   `-- index.html
+`-- .gitignore
+```
+
+The frozen contract defines additional backend files in the project architecture:
+
+```text
+app.py
+requirements.txt
+requirements-dev.txt
+.chalice/config.json
+chalicelib/
+|-- __init__.py
+|-- db.py
+|-- schema.sql
+|-- seed.py
+`-- store.py
+tests/
+scripts/race_http.py
+```
+
+Those backend files are maintained separately and are not part of this frontend documentation task.
+
+## API Endpoints
+
+All data responses are JSON. Error responses use:
+
+```json
+{"error": {"code": "ALREADY_CLAIMED", "message": "Already claimed"}}
+```
+
+| Method | Endpoint | Purpose | Important responses |
+|---|---|---|---|
+| `GET` | `/` | Serves `chalicelib/index.html` through Chalice | `200` HTML |
+| `GET` | `/board` | Returns pickup point, counts, volunteers, bundles, claims, and as-of timestamp | `200` |
+| `POST` | `/claims` | Attempts a bundle claim | `201` new claim, `200` replay, `409` already claimed, `422` bad request, `503` busy |
+| `POST` | `/claims/{claim_id}/cancel` | Cancels a reserved claim | `200`, `403`, `404`, `409`, `422`, `503` |
+| `POST` | `/claims/{claim_id}/deliver` | Marks a reserved claim delivered | `200`, `403`, `404`, `409`, `422`, `503` |
+| `POST` | `/demo/reset?scenario=last_bundle` | Resets the demo to five delivered and one available bundle | `200`, `422` |
+
+### Claim Request
+
+```json
+{
+  "bundle_id": "b_006",
+  "volunteer_id": "v_asha",
+  "request_id": "req-7d1"
+}
+```
+
+New reservation:
+
+```json
+{
+  "claim": {
+    "claim_id": "c_a41",
+    "bundle_id": "b_006",
+    "volunteer_id": "v_asha",
+    "request_id": "req-7d1",
+    "status": "reserved",
+    "created_at": "2026-12-20T19:05:09Z",
+    "updated_at": "2026-12-20T19:05:09Z"
+  }
+}
+```
+
+An exact replay with the same bundle and volunteer returns `200` and includes `"replay": true`. Reusing a request ID with a different bundle or volunteer returns `422`.
+
+### Cancel and Deliver Request
+
+```json
+{"volunteer_id": "v_asha"}
+```
+
+## Prerequisites
+
+For mock frontend mode, no backend dependency is required.
+
+For real local API integration:
+
+- Python available in the environment
+- AWS Chalice installed with the backend requirements
+- SQLite, provided by the Python standard library
+- The backend files and seed data from the project contract
+- Modern browser support for Fetch, `Promise.allSettled()`, and `crypto.randomUUID()` when available
+
+Mock mode has no framework or package installation requirement.
+
+## Run Locally
+
+### 1. Open the frontend mock
+
+From the project root, start a local static server:
 
 ```powershell
 python -m http.server 8000
 ```
 
-Then open `http://localhost:8000/chalicelib/index.html?mock=1`.
+Then open:
 
-### Real backend
+```text
+http://localhost:8000/chalicelib/index.html?mock=1
+```
 
-Run the separately developed Chalice backend from the project root:
+Mock mode can also be used by opening the HTML directly through `file://`:
+
+```text
+chalicelib/index.html
+```
+
+The frontend selects mock mode automatically when a `file://` URL has no `api` parameter.
+
+Mock mode is an in-browser testing implementation. It does not replace the SQLite/Chalice production-demo backend.
+
+### 2. Run the real local backend
+
+From the project root, where the Chalice backend files are available:
 
 ```powershell
 chalice local
 ```
 
-Open the dashboard through the local Chalice origin, for example:
+The contract's default local access is the Chalice origin:
 
 ```text
 http://localhost:8000/
 ```
 
-The same-origin API can also be selected directly when serving the HTML separately:
+This serves `chalicelib/index.html` from `GET /` and uses the same-origin `/board` and claim routes.
+
+To keep the HTML served separately, use the frontend's `api` query parameter:
 
 ```text
 http://localhost:8000/chalicelib/index.html?api=http://localhost:8001
 ```
 
-Use the exact API origin that serves `/board`.
+Replace the API origin with the address that serves `/board`.
 
-## API endpoints
+## Testing Instructions
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/board` | Read counts, volunteers, bundles, shelter, and claim state |
-| POST | `/claims` | Claim a bundle |
-| POST | `/claims/{claim_id}/cancel` | Cancel a reservation |
-| POST | `/claims/{claim_id}/deliver` | Mark a reservation delivered |
-| POST | `/demo/reset?scenario=last_bundle` | Reset the demonstration to one available bundle |
+### Frontend Mock Tests
 
-Claim requests contain `bundle_id`, `volunteer_id`, and `request_id`. Cancel and deliver requests contain `volunteer_id`.
+1. Open `?mock=1`.
+2. Confirm the seed board shows 1 available, 0 reserved, 5 delivered, and 6 total.
+3. Select **Reset demo** and confirm the last-bundle scenario.
+4. Claim `b_006` as Asha or Ravi.
+5. Confirm the bundle changes to reserved and the reserved volunteer can cancel or deliver it.
+6. Cancel a reserved claim and confirm it becomes available.
+7. Reclaim the bundle and deliver it.
+8. Confirm delivered bundles can no longer be claimed or cancelled.
+9. Run **Race for Last Bundle**.
+10. Verify one actual outcome is `201` and the competing outcome is `409`.
+11. Confirm the board is refreshed after each write.
 
-## Race-condition demonstration
+### Backend and HTTP Tests
 
-Select **Race for Last Bundle** to read the latest board, find the first available bundle, generate two distinct request IDs, and send both claims concurrently with `Promise.allSettled()`.
+When the backend is available, verify:
 
-The backend or mock API determines the winner. The UI displays the actual 201 or 409 outcome for each volunteer, then refreshes `GET /board`. If no bundle is available, the UI reports that condition honestly.
+- Two independent claims for `b_006` produce exactly one `201` and one `409`.
+- Reusing the same request ID returns `200` replay without creating another row.
+- A stale cancel returns `409 INVALID_STATE` after another volunteer reclaims.
+- Wrong-volunteer cancel or deliver returns `403 WRONG_VOLUNTEER`.
+- Cancel makes a bundle available.
+- Delivery changes a reservation to delivered.
+- A lock timeout returns `503 BUSY`, never `409`.
+- Counts add up to the total in every board response.
+- `scripts/race_http.py` or equivalent HTTP tests reproduce the real race.
 
-## Database-enforced correctness
+## Seed Data
 
-The contract uses a partial unique index on live claims for each bundle. A SQLite transaction protects each claim write, so concurrent claim attempts cannot both create reservations. Available, reserved, and delivered counts are derived from claims and returned by `GET /board`; the frontend does not maintain or alter stock counters.
+The initial and last-bundle demo scenario uses:
 
-After every write, including unsuccessful writes, the dashboard re-fetches `/board`.
+- Pickup point: `Central Community Hall`
+- Volunteers: `v_asha` / Asha and `v_ravi` / Ravi
+- Shelters: `s_north` / Northside Shelter and `s_harbor` / Harbor Night Shelter
+- Bundles: `b_001` through `b_006`
+- Last-bundle result: `b_001` through `b_005` delivered, `b_006` available
 
-## Testing instructions
+## Team
 
-1. Open mock mode.
-2. Confirm reset produces five delivered bundles and one available bundle.
-3. Claim the available bundle as Asha or Ravi.
-4. Cancel the reserved claim and confirm it becomes available.
-5. Reclaim and deliver it, then confirm it becomes delivered.
-6. Run the race after resetting the demo.
-7. Confirm one volunteer receives 201 and the other receives 409.
-8. Reload or refresh and verify the board state.
-9. Test real mode with Chalice local when the backend is available.
+**GoodFellas**
 
-For real HTTP race testing, use the project backend test or race script if supplied.
+Blanket Run is organized as a frontend and backend split. The frontend owns the dashboard in `chalicelib/index.html`; the backend owns the Chalice routes, store logic, SQLite schema, and seed data.
 
 ## Limitations
 
-- The demo identities are seeded; no authentication or account system is included.
-- It is designed for local Chalice and SQLite use.
-- It does not provide cloud deployment, routing maps, live feeds, or external integrations.
-- Automatic polling is intentionally not used.
-- Offline operation is supported only through mock mode or a locally running API.
+- The demo uses seeded identities and has no authentication or account system.
+- The mock API is a frontend testing feature, not the concurrency authority.
+- AWS Chalice is used locally; no cloud deployment is included.
+- The project does not include maps, routing, live feeds, or external integrations.
+- The board supports manual refresh and does not automatically poll.
 
-## AI tools disclosure
+## Future Improvements
 
-The frontend structure and documentation were developed with AI-assisted coding in a VS Code Copilot SDK environment. Contract-defined API behavior and the final implementation were reviewed against `CONTRACT.md`.
+- Optional authentication for real volunteer accounts
+- Shelter-side confirmation and recipient tracking
+- Expanded operational reports and historical analytics
+- Better filtering and search for bundle inventory
+- Automated local and HTTP integration test scripts
+- Containerized or managed deployment if the project is intentionally extended beyond its local hackathon scope
