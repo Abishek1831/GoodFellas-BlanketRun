@@ -1,6 +1,6 @@
 # Blanket Run
 
-Blanket Run is a local winter-drive volunteer coordination board that prevents two volunteers from claiming the last blanket bundle. The API is served by [AWS Chalice](https://github.com/aws/chalice) via `chalice local`, backed by SQLite.
+Blanket Run is a winter-drive volunteer coordination board that prevents two volunteers from claiming the last blanket bundle. The API is served by [AWS Chalice](https://github.com/aws/chalice). The local `dev` stage uses SQLite; the `aws` stage uses DynamoDB.
 
 ## Problem being solved
 
@@ -39,7 +39,7 @@ On first start, the server creates and seeds `blanketrun.db` with the `last_bund
 - The HTTP API is served by **AWS Chalice**, AWS's open-source Python framework (<https://github.com/aws/chalice>), run locally with `chalice local`.
 - It runs completely on a laptop with **no AWS account** and **no credentials**.
 - **SQLite** stores reservations locally (`blanketrun.db`) and owns the concurrency guarantee through a partial unique index (`one_live_claim_per_bundle ON claims(bundle_id) WHERE status IN ('reserved','delivered')`).
-- This branch is **not deployed to AWS** (no AWS Lambda, API Gateway, or other cloud services are used here).
+- The `aws` stage is packaged for Lambda, API Gateway, and DynamoDB. A live deployment is not yet verified. See [DEPLOY_AWS.md](DEPLOY_AWS.md) for deployment steps.
 
 ## Architecture
 
@@ -93,7 +93,7 @@ python scripts/race_http.py http://127.0.0.1:8001
 - **Seeded identities only** (`v_asha`, `v_ravi`); no accounts or sign-up.
 - **No real authentication** or authorization beyond checking the submitted `volunteer_id` against the claim owner.
 - **Local SQLite database** (`blanketrun.db`); no managed cloud database or backups.
-- **Single node**, run locally with `chalice local` (not deployed to AWS).
+- The local SQLite stage runs on one node. The DynamoDB stage has passed local tests and packaging; live AWS behavior remains to be verified.
 - No maps/routing, live inventory feeds, or automatic polling.
 
 ## AI tools used

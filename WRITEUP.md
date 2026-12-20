@@ -4,7 +4,7 @@ Blanket Run prevents two winter-drive volunteers from claiming the last blanket 
 
 ## Where AWS fits
 
-The API is served by [AWS Chalice](https://github.com/aws/chalice), AWS's open-source Python framework, run locally via `chalice local --stage dev --port 8001 --no-autoreload` (open `http://127.0.0.1:8001/`; use `127.0.0.1` on Windows to avoid IPv6 delay). It runs on a laptop with no AWS account. SQLite stores reservations locally with a partial unique index (`one_live_claim_per_bundle`) and `BEGIN IMMEDIATE` write transactions. This project is not deployed to AWS.
+The API is served by [AWS Chalice](https://github.com/aws/chalice). Locally, `chalice local --stage dev --port 8001 --no-autoreload` runs with SQLite, whose partial unique index and `BEGIN IMMEDIATE` transactions prevent double claims. The packaged `aws` stage targets Lambda, API Gateway, and DynamoDB; a live deployment has not yet been verified.
 
 ## Demo steps
 
