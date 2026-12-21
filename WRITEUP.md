@@ -1,23 +1,56 @@
 # Blanket Run
 
-Blanket Run prevents two winter-drive volunteers from claiming the last blanket bundle. Informal chats or spreadsheets let both assume a bundle is theirs. Our dashboard gives Asha and Ravi one shared board where the database—not the browser—decides who gets the bundle, and stock counts are derived from `claims` on every `GET /board`.
+Blanket Run is a winter-drive volunteer coordination platform that prevents multiple volunteers from claiming the same last available blanket bundle.
 
-## Where AWS fits
+Instead of relying on informal chats or spreadsheets, Blanket Run provides Asha and Ravi with a shared dashboard where the database controls bundle reservations. Inventory counts are calculated directly from the `claims` table whenever `GET /board` is requested, ensuring that the displayed stock reflects the actual claim records.
 
-The API is served by [AWS Chalice](https://github.com/aws/chalice), AWS's open-source Python framework, run locally via `chalice local --stage dev --port 8001 --no-autoreload` (open `http://127.0.0.1:8001/`; use `127.0.0.1` on Windows to avoid IPv6 delay). It runs on a laptop with no AWS account. SQLite stores reservations locally with a partial unique index (`one_live_claim_per_bundle`) and `BEGIN IMMEDIATE` write transactions. This project is not deployed to AWS.
+## Where AWS Fits
 
-## Demo steps
+We use AWS Chalice, AWS's open-source Python framework, to build and serve the backend API locally.
 
-1. Two volunteers (Asha, Ravi) see the same single available bundle (`1` available, `5` delivered).
-2. Both claim it at the same time via **Race for Last Bundle** (randomized firing order, distinct `request_id`s, same tick).
-3. One gets `201` ("You got it"), the other gets `409` ("Already claimed"), and counts update to `0 / 1 / 5 / 6`.
-4. The winner cancels, returning the bundle to Available (`1 / 0 / 5 / 6`).
-5. The other volunteer claims and delivers it (`0 / 0 / 6 / 6`). Stock is correct at every step.
+The application runs using:
 
-Verify with `pytest -q` (includes 25 two-thread races, a ten-thread race, raw SQL uniqueness, and `503 BUSY` lock timeout) and `python scripts/race_http.py http://127.0.0.1:8001`.
+`chalice local --stage dev --port 8001 --no-autoreload`
 
-## Limitations & AI tools used
+Open `http://127.0.0.1:8001/` to access the application.
 
-Limitations: seeded identities, no real auth, local SQLite, single node. A `?mock=1` mode exists only for UI development.
+SQLite stores reservations locally. A partial unique index named `one_live_claim_per_bundle` and `BEGIN IMMEDIATE` write transactions protect against duplicate active claims.
 
-AI tools used: **Claude** for planning and review; **Antigravity** for backend and integration; an AI coding assistant used by the frontend teammate (product name not recorded); and **OpenAI Codex (GPT-6)** for final local verification and documentation fixes.
+The current submission build runs locally and is not deployed to AWS cloud infrastructure. It does not require AWS credentials.
+
+## Demo Steps
+
+1. Asha and Ravi see the same final available bundle: 1 available, 0 reserved and 5 delivered.
+2. Both volunteers attempt to claim it simultaneously using the Race for Last Bundle feature.
+3. One receives HTTP 201 (claim successful), while the other receives HTTP 409 (already claimed).
+4. The successful volunteer cancels the reservation, making the bundle available again.
+5. The other volunteer claims and delivers the bundle.
+
+The final inventory becomes 0 available, 0 reserved and 6 delivered.
+
+## Testing
+
+Run the automated test suite:
+
+`pytest -q`
+
+Run the HTTP race test against the local server:
+
+`python scripts/race_http.py http://127.0.0.1:8001`
+
+The test suite covers concurrent claims, database uniqueness constraints and SQLite lock-timeout handling.
+
+## Limitations
+
+- Uses predefined volunteer identities.
+- No real user authentication.
+- Local SQLite database.
+- Single-node execution.
+- Mock mode (`?mock=1`) is available only for frontend development.
+
+## AI Tools Used
+
+- Claude: Planning and review.
+- Antigravity: Backend development and integration.
+- AI coding assistant: Frontend development and initial documentation.
+- OpenAI Codex (GPT-6): Final local verification and documentation fixes.
